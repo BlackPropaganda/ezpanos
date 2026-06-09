@@ -23,7 +23,6 @@ from ezpanos.command_parser import parse_command_to_xml
 PanOS API integration
 """
 
-
 class AuthenticationError(RuntimeError):
     """Raised when PAN-OS authentication or API key generation fails."""
 
@@ -649,7 +648,7 @@ class EzPanOS:
         endpoint: str,
         username: str,
         password: str,
-        request_timeout: int | float = 30,
+        request_timeout: int | float = 60,
     ) -> str | None:
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
         params = {
@@ -660,15 +659,15 @@ class EzPanOS:
         url = f"https://{endpoint}/api?{urllib.parse.urlencode(params)}"
 
         try:
-            timeout = cls._coerce_positive_timeout(request_timeout, default=30.0)
+            timeout = cls._coerce_positive_timeout(request_timeout, default=60.0)
             response = requests.get(url, verify=False, timeout=timeout)
             response.raise_for_status()
             root = ET.fromstring(response.text)
             key = root.findtext(".//key")
             if isinstance(key, str) and key.strip():
                 return key.strip()
-        except Exception:
-            return None
+        except Exception as e:
+            raise e
 
         return None
 
