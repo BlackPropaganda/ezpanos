@@ -1,20 +1,304 @@
-BSL 1.1 (Modified)
 
-Free for evaluation, lab use, and non-production internal testing.
-Production use, managed service use, redistribution, or integration into commercial products/platforms requires a commercial license.
+# ezpanos Source Available License 1.0
 
-The Licensor hereby grants you the right to copy, modify, create derivative works, redistribute, and make non-production use of the Licensed Work. The Licensor may make an Additional Use Grant, above, permitting limited production use.
+Copyright © 2025–2026 Noah Black. All rights reserved except as expressly granted under this License.
 
-If your use of the Licensed Work does not comply with the requirements currently in effect as described in this License, you must purchase a commercial license from the Licensor, its affiliated entities, or authorized resellers, or you must refrain from using the Licensed Work.
+This ezpanos Source Available License 1.0 (the "License") governs use, copying, modification, distribution, and production use of ezpanos and any source code, object code, documentation, or other materials distributed with ezpanos and designated as subject to this License (collectively, the "Licensed Work").
 
-All copies of the original and modified Licensed Work, and derivative works of the Licensed Work, are subject to this License. This License applies separately for each version of the Licensed Work and the Change Date may vary for each version of the Licensed Work released by Licensor.
+By exercising any rights granted under this License, you accept and agree to be bound by its terms.
 
-You must conspicuously display this License on each original or modified copy of the Licensed Work. If you receive the Licensed Work in original or modified form from a third party, the terms and conditions set forth in this License apply to your use of that work.
+## 1. Definitions
 
-Any use of the Licensed Work in violation of this License will automatically terminate your rights under this License for the current and all other versions of the Licensed Work.
+### 1.1 Licensor
 
-This License does not grant you any right in any trademark or logo of Licensor or its affiliates (provided that you may use a trademark or logo of Licensor as expressly required by this License).
+"Licensor" means Noah Black, or any successor or entity expressly designated by the copyright holder to license the Licensed Work.
 
-TO THE EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSED WORK IS PROVIDED ON AN “AS IS” BASIS. LICENSOR HEREBY DISCLAIMS ALL WARRANTIES AND CONDITIONS, EXPRESS OR IMPLIED, INCLUDING (WITHOUT LIMITATION) WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND TITLE.
+### 1.2 You
 
-COPYRIGHT Noah Black, 2025
+"You" means the individual or legal entity exercising rights under this License.
+
+If You are exercising rights on behalf of an organization, You represent that You have authority to accept this License on behalf of that organization.
+
+### 1.3 Non-Production Use
+
+"Non-Production Use" means use of the Licensed Work for purposes including:
+
+* personal use;
+* evaluation;
+* education;
+* research;
+* software development;
+* testing;
+* laboratory environments;
+* proof-of-concept deployments;
+* demonstration;
+* interoperability testing; and
+* internal testing that does not materially support live production operations.
+
+### 1.4 Production Use
+
+"Production Use" means use of the Licensed Work in an operational environment where the Licensed Work materially supports, manages, monitors, configures, automates, protects, or otherwise participates in live systems, services, infrastructure, or business operations.
+
+### 1.5 Qualifying Nonprofit Organization
+
+A "Qualifying Nonprofit Organization" means an organization organized and operated on a nonprofit or not-for-profit basis under the laws applicable to it.
+
+For avoidance of doubt, this definition expressly includes:
+
+* nonprofit corporations;
+* charitable organizations;
+* nonprofit associations; and
+* federal- or state-chartered credit unions operating on a not-for-profit basis.
+
+An organization does not qualify merely because a particular project, department, customer, or activity is noncommercial if the organization itself is operated primarily on a for-profit basis.
+
+### 1.6 Internal Operations
+
+"Internal Operations" means activities performed primarily for the benefit of the organization using the Licensed Work and not for the purpose of commercially providing the functionality of the Licensed Work to third parties.
+
+### 1.7 Managed Service Use
+
+"Managed Service Use" means use of the Licensed Work to provide administration, monitoring, configuration, automation, security, hosting, consulting, managed networking, managed security, or substantially similar operational services to a third party for compensation.
+
+### 1.8 Commercial Product or Service
+
+"Commercial Product or Service" means any product, platform, appliance, hosted service, software service, subscription, or other offering that is sold, licensed, leased, subscribed to, or otherwise provided for commercial consideration.
+
+## 2. General License Grant
+
+Subject to the terms of this License, the Licensor grants You a worldwide, royalty-free, non-exclusive, non-transferable except as expressly permitted herein license to:
+
+1. use the Licensed Work for Non-Production Use;
+
+2. copy the Licensed Work;
+
+3. inspect and study the source code;
+
+4. modify the Licensed Work;
+
+5. create derivative works based upon the Licensed Work; and
+
+6. redistribute the Licensed Work or derivative works as permitted by Section 5.
+
+No right to make Production Use of the Licensed Work is granted except as expressly provided in Section 3 or under a separate commercial license from the Licensor.
+
+## 3. Free Production Use for Qualifying Nonprofit Organizations
+
+A Qualifying Nonprofit Organization may make Production Use of the Licensed Work without payment of a commercial license fee when that use is solely for its own Internal Operations.
+
+Employees of a Qualifying Nonprofit Organization may exercise these rights on behalf of that organization.
+
+Contractors may exercise these rights on behalf of a Qualifying Nonprofit Organization only when:
+
+1. the contractor is acting specifically for that Qualifying Nonprofit Organization;
+
+2. the Licensed Work is being used for the Internal Operations of that Qualifying Nonprofit Organization; and
+
+3. the contractor is not independently exploiting the Licensed Work as a Managed Service or Commercial Product or Service.
+
+This grant includes internal production use for network administration, security administration, infrastructure automation, testing, monitoring, management, configuration, and similar organizational purposes.
+
+## 4. Uses Requiring a Commercial License
+
+Unless expressly authorized by Section 3, a separate commercial license from the Licensor is required for:
+
+1. Production Use by a for-profit organization;
+
+2. Managed Service Use;
+
+3. use of the Licensed Work to provide services to third parties where the Licensed Work forms a material component of those services;
+
+4. incorporation, embedding, or integration of the Licensed Work into a Commercial Product or Service;
+
+5. offering the Licensed Work or substantially similar functionality as part of a hosted or software-as-a-service offering;
+
+6. OEM use;
+
+7. commercial platform integration;
+
+8. commercial redistribution where access to, use of, or functionality derived from the Licensed Work is itself sold, licensed, rented, leased, subscribed to, or otherwise monetized; or
+
+9. any arrangement designed primarily to allow an entity that would otherwise require a commercial license to obtain Production Use through an entity qualifying under Section 3.
+
+For avoidance of doubt, ordinary use of the Licensed Work by a for-profit organization for evaluation, development, laboratory testing, or other Non-Production Use does not require a commercial license.
+
+Commercial licenses may be obtained directly from the Licensor or an authorized licensing representative.
+
+## 5. Redistribution
+
+You may redistribute unmodified copies of the Licensed Work, including source distributions and software packages, provided that:
+
+1. this License is included with the redistributed Licensed Work;
+
+2. all copyright, attribution, and license notices are preserved;
+
+3. You do not represent Yourself as the original author or Licensor; and
+
+4. You do not impose terms that purport to remove or override the requirements of this License.
+
+You may redistribute modified versions or derivative works of the Licensed Work provided that:
+
+1. the modified or derivative portions remain subject to this License until the applicable Change Date described in Section 10;
+
+2. You clearly identify that the Licensed Work has been modified;
+
+3. You preserve existing copyright and attribution notices;
+
+4. You include a copy of this License; and
+
+5. You do not represent the modified work as an official release of ezpanos unless authorized by the Licensor.
+
+Redistribution alone does not grant Production Use rights beyond those expressly provided by this License.
+
+Nothing in this Section permits commercial exploitation that otherwise requires a commercial license under Section 4.
+
+## 6. Modifications and Derivative Works
+
+You may modify the Licensed Work and create derivative works for any use permitted under this License.
+
+Until the applicable Change Date, modifications and derivative works containing or based upon material portions of the Licensed Work remain subject to the restrictions of this License with respect to the Licensed Work.
+
+You may submit modifications, patches, bug fixes, or other contributions to the Licensor under terms separately applicable to such contributions.
+
+This License does not require the Licensor to accept, maintain, merge, support, or distribute any contribution.
+
+## 7. No Circumvention
+
+You may not structure, divide, delegate, sublicense, outsource, or otherwise arrange use of the Licensed Work for the primary purpose of avoiding a commercial licensing requirement imposed by this License.
+
+In particular, the nonprofit production grant in Section 3 may not be used as a conduit for Production Use primarily benefiting a for-profit organization.
+
+## 8. Ownership
+
+The Licensed Work is licensed, not sold.
+
+Except for the rights expressly granted under this License, the Licensor retains all right, title, and interest in and to the Licensed Work.
+
+This License does not transfer ownership of the Licensed Work or any associated intellectual property rights.
+
+You retain ownership of original material You create that is not derived from the Licensed Work, subject to any rights necessary to comply with this License when that material is combined with or distributed as part of a derivative work.
+
+## 9. Trademarks
+
+This License does not grant permission to use the names, trademarks, service marks, logos, trade dress, or branding of the Licensor except as reasonably necessary to describe the origin of the Licensed Work or comply with attribution requirements.
+
+Use of the name "ezpanos" to falsely imply sponsorship, endorsement, certification, or official status by the Licensor is prohibited.
+
+## 10. Change License
+
+Each publicly released version of the Licensed Work will automatically become available under the terms of the GNU General Public License, version 2.0 or any later version ("GPL-2.0-or-later"), on the fourth anniversary of the date that specific version was first publicly distributed (the "Change Date").
+
+The Change Date applies separately to each version of the Licensed Work.
+
+Until the Change Date for a particular version, that version remains subject to this License.
+
+On and after the Change Date for that version, You may elect to use that version under GPL-2.0-or-later instead of this License.
+
+For clarity, publication of a newer version does not extend or otherwise alter the Change Date applicable to an earlier version.
+
+## 11. Commercial Licenses
+
+The Licensor may offer separate commercial licenses containing different terms, including rights for:
+
+* for-profit Production Use;
+* managed service providers;
+* commercial consulting;
+* OEM distribution;
+* commercial redistribution;
+* embedded products;
+* hosted services;
+* SaaS platforms;
+* vendor integrations; and
+* other commercial applications.
+
+Obtaining a commercial license does not alter the rights previously granted to other recipients under versions of the Licensed Work they received under this License.
+
+## 12. Compliance
+
+If Your intended use is not permitted by this License, You must either:
+
+1. obtain a separate commercial license or other written permission from the Licensor; or
+
+2. refrain from that use.
+
+You are responsible for determining whether Your use complies with this License.
+
+## 13. Termination
+
+Your rights under this License terminate automatically if You materially violate its terms.
+
+If the violation is capable of being cured, Your rights will be reinstated automatically if:
+
+1. You cease the violation;
+
+2. You cure the violation within thirty (30) days after becoming aware of it; and
+
+3. this is Your first material violation of this License.
+
+For subsequent material violations, reinstatement requires express written permission from the Licensor.
+
+Termination does not affect obligations or liabilities arising from violations occurring before termination.
+
+## 14. No Warranty
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSED WORK IS PROVIDED "AS IS" AND "AS AVAILABLE," WITHOUT WARRANTY OF ANY KIND, WHETHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE.
+
+THE LICENSOR DISCLAIMS ALL WARRANTIES, INCLUDING WITHOUT LIMITATION WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT, ACCURACY, SECURITY, RELIABILITY, AND ERROR-FREE OPERATION.
+
+YOU ASSUME ALL RISK ARISING FROM USE OR INABILITY TO USE THE LICENSED WORK.
+
+THE LICENSED WORK MAY INTERACT WITH NETWORK, SECURITY, OR OTHER INFRASTRUCTURE. YOU ARE RESPONSIBLE FOR VALIDATING THE LICENSED WORK AND ITS EFFECTS BEFORE USING IT IN ANY ENVIRONMENT.
+
+## 15. Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT WILL THE LICENSOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR FOR ANY LOSS OF PROFITS, REVENUE, DATA, GOODWILL, BUSINESS OPPORTUNITY, SERVICE AVAILABILITY, OR BUSINESS INTERRUPTION, ARISING OUT OF OR RELATED TO THE LICENSED WORK OR THIS LICENSE, REGARDLESS OF THE THEORY OF LIABILITY AND EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+WHERE APPLICABLE LAW DOES NOT PERMIT COMPLETE EXCLUSION OF LIABILITY, THE LICENSOR'S AGGREGATE LIABILITY ARISING OUT OF OR RELATING TO THE LICENSED WORK WILL NOT EXCEED THE AMOUNT, IF ANY, PAID BY YOU TO THE LICENSOR FOR THE LICENSED WORK DURING THE twelve (12) months preceding the event giving rise to the claim.
+
+Nothing in this License excludes liability that cannot lawfully be excluded.
+
+## 16. Third-Party Components
+
+The Licensed Work may include or depend upon third-party software governed by separate license terms.
+
+This License does not alter the license applicable to any third-party component.
+
+You are responsible for complying with applicable third-party licenses.
+
+## 17. Severability
+
+If any provision of this License is held unenforceable, invalid, or unlawful, that provision will be interpreted or limited to the minimum extent necessary to make it enforceable where permitted by law.
+
+If such modification is not possible, the unenforceable provision will be severed.
+
+The remaining provisions will remain in effect.
+
+## 18. No Waiver
+
+Failure by the Licensor to enforce any provision of this License does not constitute a waiver of that provision or of the right to enforce it later.
+
+A waiver is effective only if made expressly in writing by the Licensor.
+
+## 19. No Implied Rights
+
+No rights or licenses are granted by implication, estoppel, or otherwise beyond those expressly stated in this License.
+
+## 20. Entire License
+
+This License constitutes the complete license governing the rights granted by the Licensor for the Licensed Work unless You and the Licensor enter into a separate written agreement governing Your use.
+
+A separate commercial license or written agreement between You and the Licensor may supersede this License with respect to the parties and uses covered by that agreement.
+
+## 21. Version of This License
+
+This document is the ezpanos Source Available License 1.0.
+
+The Licensor may publish different licensing terms for future versions of the Licensed Work.
+
+Any change to the licensing terms of a future version does not retroactively alter the license applicable to a version You previously received.
+
+---
+
+Copyright © 2025–2026 Noah Black.
+
+For commercial licensing inquiries, contact the Licensor through the official ezpanos project repository or other contact method published by the Licensor.
