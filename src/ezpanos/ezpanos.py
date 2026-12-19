@@ -18,6 +18,10 @@ from ezpanos.utils import *
 from ezpanos.models import PanosConfig
 from ezpanos.factories import *
 from ezpanos.command_parser import parse_command_to_xml
+from ezpanos.transport import PanosTransport, PanosError, PanosTransportError, PanosAPIError, PanosResponseError
+from ezpanos.routing import RoutingMixin, Route, SyntheticRouteTable
+from ezpanos.ruleset import RuleManagementMixin, RuleManager, SecurityRule, RuleScope
+from ezpanos.flow import simulate_flow
 
 """
 PanOS API integration
@@ -100,7 +104,7 @@ def build_xml_from_command(command_str: str) -> str:
     return parse_command_to_xml(command_str)
 
 
-class EzPanOS:
+class EzPanOS(RoutingMixin, RuleManagementMixin):
     @staticmethod
     def _normalize_api_key(value: Any) -> str | None:
         if value is None:
@@ -644,32 +648,15 @@ class EzPanOS:
 
     @classmethod
     def request_api_key(
-        cls,
-        endpoint: str,
-        username: str,
-        password: str,
+        cls, endpoint: str, username: str, password: str,
         request_timeout: int | float = 60,
-    ) -> str | None:
-        requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
-        params = {
-            "type": "keygen",
-            "user": username,
-            "password": password,
-        }
-        url = f"https://{endpoint}/api?{urllib.parse.urlencode(params)}"
-
-        try:
-            timeout = cls._coerce_positive_timeout(request_timeout, default=60.0)
-            response = requests.get(url, verify=False, timeout=timeout)
-            response.raise_for_status()
-            root = ET.fromstring(response.text)
-            key = root.findtext(".//key")
-            if isinstance(key, str) and key.strip():
-                return key.strip()
-        except Exception as e:
-            raise e
-
-        return None
+        verify_tls: bool | str = True,
+    ) -> str:
+        """Generate an API key via HTTPS POST; never put credentials in the URL."""
+        timeout = cls._coerce_positive_timeout(request_timeout, default=60.0)
+        return PanosTransport(endpoint, verify_tls=verify_tls, timeout=timeout).keygen(
+            username, password, timeout=timeout
+        )
 
     @classmethod
     def prompt_and_request_api_key(
@@ -725,12 +712,14 @@ class EzPanOS:
         username: str,
         password: str,
         request_timeout: int | float,
+        verify_tls: bool | str = True,
     ) -> str:
         api_key = cls.request_api_key(
             endpoint=endpoint,
             username=username,
             password=password,
             request_timeout=request_timeout,
+            verify_tls=verify_tls,
         )
         normalized_key = cls._normalize_api_key(api_key)
         if not normalized_key:
@@ -751,10 +740,9 @@ class EzPanOS:
         keygen_request_timeout: int | float | None = None,
         connect_on_init: bool = True,
         fail_on_init_error: bool = False,
+        verify_tls: bool | str = True,
+        transport_session: Any = None,
     ):
-        # Disable warnings about insecure connections
-        requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
-
         self.config_path = config_path
         self.config_profile = config_profile
         self.policy_defaults = {}
@@ -813,6 +801,10 @@ class EzPanOS:
             config_key="keygen_timeout",
             default=self.request_timeout_default,
         )
+        self.verify_tls = verify_tls
+        self._transport = PanosTransport(self.endpoint, verify_tls=verify_tls,
+                                         timeout=self.request_timeout_default,
+                                         session=transport_session)
         self.panos = None
         self.connected = False
         self.connection_error = None
@@ -827,6 +819,7 @@ class EzPanOS:
                 username=self.username,
                 password=self.password,
                 request_timeout=self.keygen_request_timeout,
+                verify_tls=self.verify_tls,
             )
 
         if connect_on_init:
@@ -847,6 +840,7 @@ class EzPanOS:
             username=self.username,
             password=self.password,
             request_timeout=self.keygen_request_timeout,
+            verify_tls=self.verify_tls,
         )
 
 
@@ -885,83 +879,38 @@ class EzPanOS:
         return self._coerce_positive_timeout(request_timeout, default=self.request_timeout_default)
 
     def execute(
-        self,
-        command: str = "",
-        api_type: str = "op",
-        api_action: str | None = None,
-        api_xpath: str | None = None,
-        api_cmd: str | None = None,
-        api_element: str | None = None,
-        api_params: dict | None = None,
-        request_timeout: int | float | None = None,
-    ) -> dict | None:
+        self, command: str = "", api_type: str = "op",
+        api_action: str | None = None, api_xpath: str | None = None,
+        api_cmd: str | None = None, api_element: str | None = None,
+        api_params: dict | None = None, request_timeout: int | float | None = None,
+    ) -> dict:
+        """Execute a PAN-OS XML API operation.
+
+        Raises PanosTransportError, PanosAPIError, or PanosResponseError on
+        failure instead of returning None. Existing callers should catch these
+        explicit exceptions. Never performs implicit retries or commits.
         """
-        Execute Command.
-
-        This command can execute arbitrary commands on the target firewall when authenticated.
-
-        Supports string and XML commands.
-
-        String commands tested for PanOS base Version 11.1
-
-        :param self: PanOS Object
-        :param command: PanOS CLI command string to execute for op calls
-        :type command: str
-        :param api_type: op (operational) | config | export
-        :type api_type: str
-        :param api_action: API action (for config calls e.g. get, set, edit)
-        :param api_xpath: API xpath (for config calls)
-        :return: dict of XML returned by the XML API or None if something fails.
-        """
-        try:
-            self._require_api_key()
-            headers = {
-                "Content-Type": "application/xml"
-            }
-            params = {
-                "type": api_type,
-                "key": self.api_key
-            }
-
-            xml_cmd = None
-            if api_cmd is not None:
-                xml_cmd = str(api_cmd)
-                params["cmd"] = xml_cmd
-            elif api_type == "op":
-                xml_cmd = build_xml_from_command(command)
-                params["cmd"] = xml_cmd
-
-            if api_action:
-                params["action"] = api_action
-            if api_xpath:
-                params["xpath"] = api_xpath
-            if api_element is not None:
-                params["element"] = api_element
-            if isinstance(api_params, dict):
-                for key, value in api_params.items():
-                    if key is None or value is None:
-                        continue
-                    params[str(key)] = str(value)
-            
-            url = f"https://{self.endpoint}/api?{urllib.parse.urlencode(params)}"
-
-            payload = xml_cmd.encode("utf-8") if xml_cmd else None
-            effective_timeout = self._resolve_request_timeout(request_timeout)
-            resp = requests.post(
-                url,
-                data=payload,
-                headers=headers,
-                verify=False,
-                timeout=effective_timeout,
-            )
-            # need to raise for status.
-            resp.raise_for_status()
-            # print(resp.text)
-
-            return xml_string_to_dict(resp.text)
-
-        except Exception as e:
-            print("Error:", e)
+        self._require_api_key()
+        params = {"type": api_type}
+        if api_cmd is not None:
+            params["cmd"] = str(api_cmd)
+        elif api_type == "op":
+            params["cmd"] = build_xml_from_command(command)
+        if api_action is not None:
+            params["action"] = api_action
+        if api_xpath is not None:
+            params["xpath"] = api_xpath
+        if api_element is not None:
+            params["element"] = api_element
+        if api_params is not None:
+            if not isinstance(api_params, dict):
+                raise TypeError("api_params must be a dictionary")
+            if "key" in api_params or "type" in api_params:
+                raise ValueError("api_params may not override authentication or API type")
+            params.update({str(k): v for k, v in api_params.items() if k is not None and v is not None})
+        xml = self._transport.xml(params, api_key=self.api_key,
+                                  timeout=self._resolve_request_timeout(request_timeout))
+        return xml_string_to_dict(xml)
 
     def discover_panorama_managed_devices(
         self,
@@ -1313,188 +1262,76 @@ class EzPanOS:
         return []
 
     def get_logs(
-        self,
-        query: str,
-        log_type: str = "traffic",
-        nlogs: int = 100,
-        skip: int = 0,
-        poll_interval: float = 1.0,
-        timeout: int = 30,
+        self, query: str, log_type: str = "traffic", nlogs: int = 100,
+        skip: int = 0, poll_interval: float = 1.0, timeout: int = 30,
     ) -> list[dict]:
-        """
-        Queries PAN-OS logs via XML API `type=log` and returns log entries.
-
-        PAN-OS log queries are job-based. This helper starts the query and polls
-        until entries are available or the job completes/timeout is reached.
-        """
+        """Start and poll a PAN-OS log query over the credential-safe transport."""
         if not query:
             raise ValueError("query must be a non-empty string")
         self._require_api_key()
-
-        params = {
-            "type": "log",
-            "log-type": log_type,
-            "query": query,
-            "nlogs": nlogs,
-            "skip": skip,
-            "key": self.api_key,
-        }
-        url = f"https://{self.endpoint}/api?{urllib.parse.urlencode(params)}"
-
-        try:
-            resp = requests.get(url, verify=False)
-            resp.raise_for_status()
-            initial_response = xml_string_to_dict(resp.text)
-        except Exception as e:
-            print("Error:", e)
-            return []
-
+        initial = self._transport.xml(
+            {"type": "log", "log-type": log_type, "query": query, "nlogs": nlogs, "skip": skip},
+            api_key=self.api_key,
+        )
+        initial_response = xml_string_to_dict(initial)
         entries = self._extract_log_entries(initial_response)
         if entries:
             return entries
-
         job_id = self.extract_job_id(initial_response)
         if not job_id:
             return []
-
-        deadline = time.monotonic() + max(timeout, 0)
+        deadline = time.monotonic() + max(float(timeout), 0.0)
         while time.monotonic() <= deadline:
-            poll_params = {
-                "type": "log",
-                "action": "get",
-                "job-id": str(job_id),
-                "key": self.api_key,
-            }
-            poll_url = f"https://{self.endpoint}/api?{urllib.parse.urlencode(poll_params)}"
-
-            try:
-                poll_resp = requests.get(poll_url, verify=False)
-                poll_resp.raise_for_status()
-                poll_response = xml_string_to_dict(poll_resp.text)
-            except Exception as e:
-                print("Error:", e)
-                return []
-
+            result = self._transport.xml(
+                {"type": "log", "action": "get", "job-id": str(job_id)},
+                api_key=self.api_key,
+            )
+            poll_response = xml_string_to_dict(result)
             entries = self._extract_log_entries(poll_response)
             if entries:
                 return entries
-
             status, _ = self._extract_job_status_result(poll_response)
-
             if str(status).upper() in {"FIN", "FINISHED", "DONE"}:
                 return []
+            time.sleep(max(0.1, float(poll_interval)))
+        raise TimeoutError("PAN-OS log-query job did not complete before deadline")
 
-            time.sleep(max(0.1, poll_interval))
-
-        return []
-
-    def get_configuration(self, request_timeout: int | float = 60):
-        """
-        returns dictionary configuration, using tempfile for memory optimization. 
-        """
+    def get_configuration(self, request_timeout: int | float = 60) -> dict:
+        """Download and parse the device configuration, without temporary files."""
         self._require_api_key()
-        params = {
-            "type": "export",
-            "category": "configuration",
-            "key": self.api_key,
-        }
-        url = f"https://{self.endpoint}/api/"
+        payload = self._transport.export_configuration(
+            api_key=self.api_key, timeout=request_timeout
+        )
+        return xml_string_to_dict(payload.decode("utf-8"))
 
-        # dump as xml first, convert to json then overwrite
-        import tempfile
-        import os
-        with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as out_file:
-            # request configuration, stream output and write it to output file
-            with requests.get(
-                url,
-                params=params,
-                stream=True,
-                verify=False,
-                timeout=request_timeout,
-            ) as r:
-                r.raise_for_status()
-                for chunk in r.iter_content(chunk_size=8192, decode_unicode=False):
-                    if chunk:
-                        out_file.write(chunk)
-            temp_file_path = out_file.name
+    def export_configuration(self, output_filename=None, request_timeout: int | float = 60) -> str:
+        """Write JSON configuration through an atomic, non-overwriting file create."""
+        data = self.get_configuration(request_timeout=request_timeout)
+        from pathlib import Path
+        path = Path(output_filename or f"{self.endpoint}_{get_current_time_string()}.json")
+        # Exclusive creation: never silently overwrite previously exported data.
+        with path.open("x", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+            handle.write("\n")
+        return str(path)
 
-        # Convert the temporary XML file to a dictionary
-        result = xml_file_to_dict(temp_file_path)
-        # Clean up the temporary file
-        os.unlink(temp_file_path)
-        return result
-
-    def export_configuration(self, output_filename=None, request_timeout: int | float = 60):
+    def batch_execute(self, xml_commands: list[str], api_type: str = "op",
+                      api_action: str | None = None, api_xpath: str | None = None,
+                      request_timeout: int | float | None = None) -> list[str]:
+        """Execute XML commands sequentially; return raw XML (legacy contract)."""
         self._require_api_key()
-        params = {
-            "type": "export",
-            "category": "configuration",
-            "key": self.api_key,
-        }
-        url = f"https://{self.endpoint}/api/"
-
-        if output_filename is None:
-            output_filename = f"{self.endpoint}_{get_current_time_string()}.json"
-
-        # dump as xml first, convert to json then overwrite
-        with open(output_filename, 'x') as out_file:
-            # request configuration, stream output and write it to output file
-            with requests.get(
-                url,
-                params=params,
-                stream=True,
-                verify=False,
-                timeout=request_timeout,
-            ) as r:
-                r.raise_for_status()
-                for chunk in r.iter_content(chunk_size=8192, decode_unicode=True):
-                    if chunk:
-                        out_file.write(chunk)
-
-        data = xml_file_to_dict(output_filename)
-        with open(output_filename, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-
-
-    '''
-    Batch executes xml encoded Panorama commands
-    '''
-    def batch_execute(self, xml_commands: list[str], api_type: str = "op", api_action: str = None, api_xpath: str = None) -> list[str]:
-        """
-        Executes a batch of XML API commands (as strings) and returns their responses.
-
-        Args:
-            xml_commands (list[str]): List of XML-encoded command strings.
-            api_type (str): API type parameter (default "op").
-            api_action (str): API action parameter (optional).
-            api_xpath (str): API xpath parameter (optional).
-
-        Returns:
-            list[str]: List of XML responses as strings.
-        """
-        headers = {
-            "Content-Type": "application/xml"
-        }
-        responses = []
+        responses: list[str] = []
         for xml_cmd in xml_commands:
-
-            params = {
-                "type": api_type,
-                "cmd": xml_cmd,
-                "key": self.api_key
-            }
-            if api_action:
+            params = {"type": api_type, "cmd": xml_cmd}
+            if api_action is not None:
                 params["action"] = api_action
-            
-            url = f"https://{self.endpoint}/api?{urllib.parse.urlencode(params)}"
-
-            resp = requests.post(url, data=xml_cmd.encode('utf-8'), headers=headers, verify=False)
-            # need to raise for status.
-            resp.raise_for_status()
-            responses.append(resp.text)
+            if api_xpath is not None:
+                params["xpath"] = api_xpath
+            responses.append(self._transport.xml(
+                params, api_key=self.api_key,
+                timeout=self._resolve_request_timeout(request_timeout),
+            ))
         return responses
-
-    """============= PANOS Utility Functions =================="""
 
     def get_interfaces(self):
         return dataclass_to_dict(
@@ -1670,38 +1507,6 @@ class EzPanOS:
                 self.panos.config.devices.entry.network.dhcp
             )
         )
-
-    def get_rulebase(self):
-        """
-        Docstring for get_rulebase
-        
-        :param self: Description
-
-        cmd: show rulebase security
-        """
-        vsys_entries = ensure_list(self.panos.config.devices.entry.vsys.entry)
-        if not vsys_entries:
-            raise ValueError("No vsys entries found in configuration")
-
-        vsys_name = getattr(vsys_entries[0], "name", None) or "vsys1"
-        xpath = f"/config/devices/entry/vsys/entry[@name='{vsys_name}']/rulebase/security/rules"
-        results = self.execute(api_type="config", api_action="get", api_xpath=xpath)
-        if not isinstance(results, dict):
-            return []
-
-        result_block = results.get("response", {}).get("result")
-        if not isinstance(result_block, dict):
-            return []
-
-        rules_block = result_block.get("rules")
-        if not isinstance(rules_block, dict):
-            return []
-
-        entries = rules_block.get("entry")
-        if entries is None:
-            return []
-
-        return ensure_list(entries)
 
     def _coerce_member_values(self, values, default=None) -> list[str]:
         if values is None:
@@ -2257,58 +2062,6 @@ class EzPanOS:
         )
         return result
 
-    def get_addresses(self):
-        """Returns addresses on PanOS Configuration"""
-        vsys_entries = ensure_list(self.panos.config.devices.entry.vsys.entry)
-        if not vsys_entries:
-            raise ValueError("No vsys entries found in configuration")
-
-        vsys_name = getattr(vsys_entries[0], "name", None) or "vsys1"
-        xpath = f"/config/devices/entry/vsys/entry[@name='{vsys_name}']/address"
-        results = self.execute(api_type="config", api_action="get", api_xpath=xpath)
-        if not isinstance(results, dict):
-            return []
-
-        result_block = results.get("response", {}).get("result")
-        if not isinstance(result_block, dict):
-            return []
-
-        address_block = result_block.get("address")
-        if not isinstance(address_block, dict):
-            return []
-
-        entries = address_block.get("entry")
-        if entries is None:
-            return []
-
-        return ensure_list(entries)
-
-    def get_address_groups(self):
-        """Returns address groups on PanOS Configuration"""
-        vsys_entries = ensure_list(self.panos.config.devices.entry.vsys.entry)
-        if not vsys_entries:
-            raise ValueError("No vsys entries found in configuration")
-
-        vsys_name = getattr(vsys_entries[0], "name", None) or "vsys1"
-        xpath = f"/config/devices/entry/vsys/entry[@name='{vsys_name}']/address-group"
-        results = self.execute(api_type="config", api_action="get", api_xpath=xpath)
-        if not isinstance(results, dict):
-            return []
-
-        result_block = results.get("response", {}).get("result")
-        if not isinstance(result_block, dict):
-            return []
-
-        group_block = result_block.get("address-group")
-        if not isinstance(group_block, dict):
-            return []
-
-        entries = group_block.get("entry")
-        if entries is None:
-            return []
-
-        return ensure_list(entries)
-
     def _default_vsys_name(self) -> str:
         """
         Best-effort default vsys resolver for config XPath helpers.
@@ -2821,264 +2574,6 @@ class EzPanOS:
                 "unresolved_objects": dedupe(unresolved_total),
             },
         }
-
-    def merge_rulebase_address_objects(self, rulebase=None, addresses=None, address_groups=None):
-        """
-        Resolves rulebase source/destination object names into object values and IPv4 values.
-        """
-        def dedupe(values):
-            seen = set()
-            ordered = []
-            for value in values:
-                try:
-                    marker = ("hashable", value)
-                    hash(marker)
-                except TypeError:
-                    marker = ("json", json.dumps(value, sort_keys=True, default=str))
-                if marker in seen:
-                    continue
-                seen.add(marker)
-                ordered.append(value)
-            return ordered
-
-        def member_list(block):
-            if not isinstance(block, dict):
-                return []
-            members = block.get("member")
-            if members is None:
-                return []
-            normalized = []
-            for member in ensure_list(members):
-                if isinstance(member, dict):
-                    text_value = member.get("_text")
-                    if text_value is None:
-                        text_value = member.get("name")
-                    if text_value is None:
-                        text_value = json.dumps(member, sort_keys=True, default=str)
-                    member = text_value
-                text = str(member).strip()
-                if text:
-                    normalized.append(text)
-            return normalized
-
-        def object_values(addr_obj):
-            values = []
-            for key in ("ip-netmask", "ip-range", "fqdn"):
-                value = addr_obj.get(key)
-                if value:
-                    values.append(value)
-            return values
-
-        def ipv4_only(values):
-            out = []
-            for value in values:
-                candidate = str(value).split("/", 1)[0].split("-", 1)[0]
-                try:
-                    ip = ipaddress.ip_address(candidate)
-                except ValueError:
-                    continue
-                if ip.version == 4:
-                    out.append(value)
-            return out
-
-        rules = ensure_list(rulebase if rulebase is not None else self.get_rulebase())
-        addresses = ensure_list(addresses if addresses is not None else self.get_addresses())
-        address_groups = ensure_list(address_groups if address_groups is not None else self.get_address_groups())
-
-        address_index = {
-            obj.get("name"): obj for obj in addresses
-            if isinstance(obj, dict) and obj.get("name")
-        }
-        group_index = {
-            obj.get("name"): obj for obj in address_groups
-            if isinstance(obj, dict) and obj.get("name")
-        }
-
-        def resolve_name(name, recursion_guard=None):
-            if recursion_guard is None:
-                recursion_guard = set()
-
-            name_token = name
-            if isinstance(name_token, dict):
-                extracted = name_token.get("_text")
-                if extracted is None:
-                    extracted = name_token.get("name")
-                if extracted is None:
-                    extracted = json.dumps(name_token, sort_keys=True, default=str)
-                name_token = extracted
-            if name_token is not None:
-                name_token = str(name_token).strip()
-                if not name_token:
-                    name_token = None
-
-            result = {
-                "objects": [],
-                "groups": [],
-                "values": [],
-                "ipv4_values": [],
-                "unresolved": [],
-            }
-
-            if name_token in ("any", None):
-                result["objects"] = [name_token]
-                result["values"] = [name_token, "0.0.0.0/0"]
-                result["ipv4_values"] = ["0.0.0.0/0"]
-                return result
-
-            # Direct literal destination/source members are valid PAN-OS selectors.
-            try:
-                literal = name_token
-                if literal and "/" in literal:
-                    network = ipaddress.ip_network(literal, strict=False)
-                    if network.version == 4:
-                        result["objects"] = [literal]
-                        result["values"] = [literal]
-                        result["ipv4_values"] = [literal]
-                        return result
-                elif literal and "-" in literal:
-                    start_raw, end_raw = literal.split("-", 1)
-                    start_ip = ipaddress.ip_address(start_raw.strip())
-                    end_ip = ipaddress.ip_address(end_raw.strip())
-                    if start_ip.version == 4 and end_ip.version == 4:
-                        result["objects"] = [literal]
-                        result["values"] = [literal]
-                        result["ipv4_values"] = [literal]
-                        return result
-                elif literal:
-                    ip_value = ipaddress.ip_address(literal)
-                    if ip_value.version == 4:
-                        result["objects"] = [literal]
-                        result["values"] = [literal]
-                        result["ipv4_values"] = [literal]
-                        return result
-            except ValueError:
-                pass
-
-            if name_token in recursion_guard:
-                result["unresolved"] = [name_token]
-                return result
-
-            if name_token in address_index:
-                values = object_values(address_index[name_token])
-                result["objects"] = [name_token]
-                result["values"] = values
-                result["ipv4_values"] = ipv4_only(values)
-                return result
-
-            if name_token in group_index:
-                recursion_guard = set(recursion_guard)
-                recursion_guard.add(name_token)
-
-                group_obj = group_index[name_token]
-                static_members = member_list(group_obj.get("static"))
-                nested_results = [resolve_name(member, recursion_guard) for member in static_members]
-
-                result["groups"] = [name_token]
-                result["objects"] = [name_token]
-
-                dynamic_filter = None
-                dynamic_obj = group_obj.get("dynamic")
-                if isinstance(dynamic_obj, dict):
-                    dynamic_filter = dynamic_obj.get("filter")
-                if dynamic_filter:
-                    result["values"].append(f"dynamic:{dynamic_filter}")
-
-                for nested in nested_results:
-                    result["objects"].extend(nested["objects"])
-                    result["groups"].extend(nested["groups"])
-                    result["values"].extend(nested["values"])
-                    result["ipv4_values"].extend(nested["ipv4_values"])
-                    result["unresolved"].extend(nested["unresolved"])
-
-                result["objects"] = dedupe(result["objects"])
-                result["groups"] = dedupe(result["groups"])
-                result["values"] = dedupe(result["values"])
-                result["ipv4_values"] = dedupe(result["ipv4_values"])
-                result["unresolved"] = dedupe(result["unresolved"])
-                return result
-
-            result["objects"] = [name_token]
-            result["unresolved"] = [name_token]
-            return result
-
-        def resolve_members(members):
-            aggregate = {
-                "input_members": dedupe(members),
-                "objects": [],
-                "groups": [],
-                "values": [],
-                "ipv4_values": [],
-                "unresolved": [],
-            }
-            for member in members:
-                resolved = resolve_name(member)
-                aggregate["objects"].extend(resolved["objects"])
-                aggregate["groups"].extend(resolved["groups"])
-                aggregate["values"].extend(resolved["values"])
-                aggregate["ipv4_values"].extend(resolved["ipv4_values"])
-                aggregate["unresolved"].extend(resolved["unresolved"])
-
-            aggregate["objects"] = dedupe(aggregate["objects"])
-            aggregate["groups"] = dedupe(aggregate["groups"])
-            aggregate["values"] = dedupe(aggregate["values"])
-            aggregate["ipv4_values"] = dedupe(aggregate["ipv4_values"])
-            aggregate["unresolved"] = dedupe(aggregate["unresolved"])
-            return aggregate
-
-        merged_rules = []
-        unresolved_total = []
-        for rule in rules:
-            if not isinstance(rule, dict):
-                continue
-
-            source_members = member_list(rule.get("source"))
-            destination_members = member_list(rule.get("destination"))
-
-            source_resolved = resolve_members(source_members)
-            destination_resolved = resolve_members(destination_members)
-
-            unresolved_total.extend(source_resolved["unresolved"])
-            unresolved_total.extend(destination_resolved["unresolved"])
-
-            enriched_rule = dict(rule)
-            enriched_rule["source_resolved"] = source_resolved
-            enriched_rule["destination_resolved"] = destination_resolved
-            merged_rules.append(enriched_rule)
-
-        return {
-            "rules": merged_rules,
-            "summary": {
-                "rule_count": len(merged_rules),
-                "address_count": len(address_index),
-                "address_group_count": len(group_index),
-                "unresolved_objects": dedupe(unresolved_total),
-            },
-        }
-
-
-    def get_operational_routing_table(self):
-        '''
-        Returns operational static/dynamic operational routing table.
-        
-        :param self: PanOS object
-        '''
-        rib_table = self.execute("show routing rib")  # RIB static route enumeration (Routing information base)
-        fib_table = self.execute("show routing fib")  # FIB dynamic forwarding table (forwarding information base)
-
-        rib_complete = bool(rib_table and rib_table.get("response", {}).get("result"))
-        fib_complete = bool(fib_table and fib_table.get("response", {}).get("result"))
-
-        return {
-            "rib": {
-                "complete": rib_complete,
-                "response": rib_table,
-            },
-            "fib": {
-                "complete": fib_complete,
-                "response": fib_table,
-            },
-        }
-
 
     def get_rulebase(self):
         """

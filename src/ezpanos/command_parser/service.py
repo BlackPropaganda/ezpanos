@@ -63,6 +63,10 @@ class CommandParserService:
         if configured.is_absolute():
             return configured
 
+        package_resource = self._module_dir / configured
+        if package_resource.exists():
+            return package_resource
+
         # Resolve from repository root when available, otherwise current working directory.
         repo_root_candidate = self._module_dir.parents[2] / configured
         if repo_root_candidate.exists():
