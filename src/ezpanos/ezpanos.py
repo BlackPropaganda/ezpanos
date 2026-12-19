@@ -665,6 +665,7 @@ class EzPanOS(RoutingMixin, RuleManagementMixin):
         username: str | None = None,
         password: str | None = None,
         request_timeout: int | float = 30,
+        verify_tls: bool | str = True,
     ) -> str:
         """
         Prompt securely for missing credentials and return a generated API key.
@@ -679,6 +680,7 @@ class EzPanOS(RoutingMixin, RuleManagementMixin):
             username=username,
             password=password,
             request_timeout=request_timeout,
+            verify_tls=verify_tls,
         )
         if not api_key:
             raise AuthenticationError("Failed to generate API key from provided credentials.")
