@@ -1,169 +1,118 @@
-# EZPanOS
-lightweight PAN-OS utility library focused on practical operational tasks.
+# EzPanOS
 
-## Why `ezpanos` exists
+**Python-first PAN-OS operational automation, with explainable route and policy analysis.**
 
-`ezpanos` is not a replacement for Palo Alto Networks’ official SDKs.
+EzPanOS reduces the work needed to interact with Palo Alto Networks firewalls and
+Panorama: express operational commands using familiar PAN-OS syntax, receive
+structured responses, inspect an estate, and build safe change plans.
 
-It grew out of working directly with PAN-OS automation and seeing how often engineers still end up dealing with hardcoded XPath, XML-heavy responses, and task-specific parsing logic.
+It complements — rather than replaces — Palo Alto Networks' official SDK.
 
-`ezpanos` exists to make that experience more practical.
+## Features
 
-The PAN-OS ecosystem exposes strong configuration and object-management primitives, but real-world operational automation require lower-level PanOS command execution and response parsing-- making operations requiring application logic more intuitive to build.
+- **Command-tree-informed CLI to XML:** translation for supported PAN-OS
+  operational commands, with structured XML-to-dictionary output.
+- **Panorama and estate discovery:** enumerate managed devices, maintain
+  device/controller relationships, device groups, templates and template stacks.
+- **Network understanding:** inspect interfaces, zones, static routes, RIB/FIB,
+  rulebases, URL categories, logs, applications, addresses, services and groups.
+- **Recursive policy-object expansion:** resolve nested address and service
+  references, show unresolved objects and retain application-port metadata.
+- **Rule management:** explicit scope for firewall and Panorama pre/post rules,
+  plan and preview changes, clone/modify/move/delete rules, and deliberately
+  stage candidate changes without automatically committing.
+- **Synthetic route and policy helpers:** longest-prefix selection, metrics,
+  virtual routers, ECMP candidates and conservative first-match rule analysis.
+  Missing or unsupported data is reported as unknown — **not** as proof that a
+  packet is permitted through a live firewall.
+- **Operations:** job extraction/polling, configuration export, bounded
+  multi-device concurrency and explicit HTTPS timeouts.
 
-Right now, the CLI and execution interfaces return JSON. Higher-order abstractions on objects introduce maintenance overhead. This is more of an execution and translation layer for higher-order automations and projects.
+## Install
 
-The goal is to make operational automation easier to read and build.
+Requires Python 3.10 or later.
 
-## Installation
 ```bash
 pip install ezpanos
 ```
 
-## Quick Start
+For development from this branch:
+
+```bash
+python -m pip install -e '.[dev]'
+python -m pytest -q
+```
+
+## Basic usage
+
 ```python
 from ezpanos import EzPanOS
 
-endpoint = "10.0.0.1"
-fw = EzPanOS(endpoint=endpoint, username="admin")
-print(fw.execute("show system info"))
-```
-
-For slower systems/commands, raise the default API timeout:
-```python
-fw = EzPanOS(endpoint=endpoint, username="admin", request_timeout_default=90)
-```
-
-If password is omitted, you are prompted.
-Credential precedence is deterministic: explicit `username/password` arguments are used first, then config profile values, then interactive prompt for missing values.
-
-## Config Profiles
-You can use a `config.json` file for endpoint/profile organization and optional usernames/passwords.
-
-Conceptually, an `estate` is the firewalls you intend to manage. Because the utility works on many PanOS Configuration types: Panorama, Firewall, or Log Collector: each can be assimilated into this framework.
-
-Example `config.json`:
-```json
-{
-  "profiles": {
-    "estate": {
-      "username": "svc_firewall",
-      "endpoints": [
-        {"endpoint": "firewall-1.inside.example.com"},
-        {"endpoint": "firewall-2.inside.example.com"}
-      ]
-    }
-  }
-}
-```
-
-Build an estate object:
-```python
-from ezpanos.estate import Estate
-
-estate = Estate(
-    config="config.json",
-    profile="estate",
+fw = EzPanOS(
+    endpoint="fw.example.com",
+    username="admin",
+    verify_tls="/path/to/management-ca.pem",
 )
-
-for device in estate.devices:
-    print(device.endpoint, device.estate_role)
-```
-`estate` is a concrete `ezpanos.Estate` instance that directly owns a list of `EzPanOS` devices.
-
-You can also pass a parsed config dictionary directly:
-```python
-from ezpanos.estate import Estate
-
-config = {
-    "profiles": {
-        "production": {
-            "username": "svc_firewall",
-            "endpoints": [
-                {"endpoint": "firewall-1.inside.example.com"},
-                {"endpoint": "firewall-2.inside.example.com"}
-            ]
-        }
-    }
-}
-
-estate = Estate(
-    config=config,
-    profile="production",
-)
-```
-
-Note that the `profile` value is configurable if you intend to logically separate the management of different such estates. This is useful for environments with multiple Panorama instances.
-
-If passwords are not present in config, you will be prompted.
-
-To apply a command to a Estate:
-```python
-from ezpanos.estate import Estate
-
-estate = Estate(
-    config="config.json",
-    profile="estate",
-)
-
-
-# Example Software upgrade/installation workflow:
-
-# will make all firewalls request a system update
-estate.execute_all("request system software check")
-
-# will download a specific version of PanOS
-estate.execute_all("request system software download version <version>")
-
-# will install a specific version of PanOS
-estate.execute_all("request system software install version <version>")
-
-# will reboot firewalls
-estate.execute_all("request restart system")
-
-```
-
-## Rule Management
-```python
-from ezpanos import EzPanOS
-
-fw = EzPanOS(endpoint="10.0.0.1", username="admin")
-result = fw.create_security_rule(
-    rule_name="example-rule",
-    from_zones=["trust"],
-    to_zones=["untrust"],
-    sources=["any"],
-    destinations=["any"],
-    applications=["web-browsing"],
-    services=["application-default"],
-    action="allow",
-)
+result = fw.execute("show system info")
 print(result)
 ```
 
-Delete rule and commit:
-```python
-delete_result = fw.delete_security_rule("example-rule", ignore_missing=True)
-print(delete_result)
+The certificate is verified by default. When using a private management CA,
+pass its CA bundle path. Disabling certificate verification requires the
+explicit insecure `verify_tls=False` override. Credentials and API keys are
+not placed in URL query strings.
 
-commit_result = fw.commit(wait_for_job=True)
-print(commit_result)
+## Rule change planning
+
+```python
+from ezpanos import EzPanOS, SecurityRule, RuleScope
+
+fw = EzPanOS("fw.example.com", api_key="...", connect_on_init=False)
+scope = RuleScope.firewall("vsys1")
+plan = fw.rules.plan_create(SecurityRule(
+    name="allow-web",
+    from_zones=("trust",), to_zones=("untrust",),
+    applications=("web-browsing",),
+    action="allow",
+), scope=scope)
+print(plan.preview())               # No change to the firewall
+fw.rules.apply(plan, confirm=True)  # Stages candidate only; does not commit
+# Review the candidate diff and obtain operator approval before fw.commit().
 ```
 
-## Job sensitive commands
-Some commands like software download/install as well as standard commit jobs execute beyond the xml command success.
+Use `RuleScope.panorama("Production", tier="pre")` or `tier="post"`
+to target Panorama-specific policy tiers.
 
-To monitor the job id of an executed command:
+## Deterministic synthetic routing
+
 ```python
-response = fw.execute("request sustem software download 11.1.6-h3")
-job_id = fw.extract_job_id(response)
+from ezpanos import Route, SyntheticRouteTable
 
-# Or likewise:
-
-version = "10.1.1"
-response = fw.execute(f"request sustem software download version: {version}")
-job_id = fw.extract_job_id(response)
-
-This job can then be monitored with
-response = fw.execute(f"show jobs id {job_id}")
+routes = [
+    Route("0.0.0.0/0", interface="ethernet1/1"),
+    Route("10.0.0.0/8", interface="ethernet1/2"),
+]
+decision = SyntheticRouteTable(routes).lookup("10.24.0.7")
+print(decision.as_dict())
 ```
+
+Synthetic analysis is **offline, bounded, and deliberately conservative**.
+It does not fully model PAN-OS NAT, PBF, App-ID, session tables, live
+reachability or every dataplane behavior. Real firewall results can differ.
+
+## Agent / MCP boundary
+
+The output of deterministic routing or rule evaluation can be exposed to an
+MCP server, letting an LLM request evidence instead of guessing about
+network decisions. **This repository does not currently ship a verified
+Aegis MCP server or full multi-hop packet-traversal engine.** Do not equate
+these offline helpers with authoritative live path validation.
+
+See [modernization notes](docs/MODERNIZATION.md) for API details, caveats and
+migration changes.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The license change applies to this release of
+the code; existing third-party licenses and earlier distributions are not
+silently rewritten.

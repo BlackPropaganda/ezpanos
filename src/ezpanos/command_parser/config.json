@@ -1,5 +1,5 @@
 {
-  "command_tree_path": "src/command_tree/11.0/commands.txt",
+  "command_tree_path": "data/commands_11_0.txt",
   "known_root_commands": [
     "target",
     "schedule",

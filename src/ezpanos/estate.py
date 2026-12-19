@@ -77,6 +77,12 @@ class Estate:
             results[estate_id] = device.execute(command=command, **kwargs)
         return results
 
+    def execute_all_concurrent(self, command: str, *, max_workers: int = 4,
+                               **kwargs: Any) -> dict[str, dict[str, Any]]:
+        """Run a bounded set of operations, capturing device-specific errors."""
+        from ezpanos.estate_concurrency import execute_concurrent
+        return execute_concurrent(self.devices, command, max_workers=max_workers, **kwargs)
+
     @classmethod
     def _build_from_config_profile(
         cls,
